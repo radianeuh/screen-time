@@ -78,6 +78,7 @@ fun MainScreen(
     hasNotificationPermission: Boolean,
     isIgnoringBatteryOptimizations: Boolean,
     onRefresh: () -> Unit,
+    onAutoRefresh: () -> Unit = {},
     onOpenPermissions: () -> Unit,
     onOpenApp: (String) -> Unit,
     onExport: () -> Unit,
@@ -93,6 +94,13 @@ fun MainScreen(
     val imeVisible = WindowInsets.isImeVisible
     var wasImeVisible by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            kotlinx.coroutines.delay(15_000)
+            onAutoRefresh()
+        }
+    }
 
     LaunchedEffect(searchActive) {
         if (searchActive) {

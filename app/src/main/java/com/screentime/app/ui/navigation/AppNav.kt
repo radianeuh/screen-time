@@ -89,6 +89,7 @@ fun AppNav(
                 hasNotificationPermission = hasNotificationPermission,
                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                 onRefresh = { viewModel.refresh(requestedByUser = true) },
+                onAutoRefresh = { viewModel.refresh(requestedByUser = false) },
                 onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) { launchSingleTop = true } },
                 onOpenApp = { packageName ->
                     viewModel.loadDetail(packageName)
