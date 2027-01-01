@@ -94,9 +94,11 @@ fun MainScreen(
     val imeVisible = WindowInsets.isImeVisible
     var wasImeVisible by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val scrolling = listState.isScrollInProgress
     val topBlur by animateDpAsState(
-        targetValue = if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24) 6.dp else 0.dp,
-        label = "top-blur"
+        targetValue = if (scrolling) 4.dp else 0.dp,
+        animationSpec = if (scrolling) androidx.compose.animation.core.tween(durationMillis = 80) else androidx.compose.animation.core.tween(durationMillis = 220),
+        label = "scroll-blur"
     )
 
     LaunchedEffect(searchActive) {
