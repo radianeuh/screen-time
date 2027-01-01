@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
@@ -40,6 +42,8 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -57,6 +61,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -88,6 +93,11 @@ fun MainScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val imeVisible = WindowInsets.isImeVisible
     var wasImeVisible by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+    val topBlur by animateDpAsState(
+        targetValue = if (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24) 6.dp else 0.dp,
+        label = "top-blur"
+    )
 
     LaunchedEffect(searchActive) {
         if (searchActive) {
@@ -195,17 +205,20 @@ fun MainScreen(
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                state = listState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item {
-                    StatusCard(
-                        uiState = uiState,
-                        hasUsageAccess = hasUsageAccess,
-                        hasNotificationPermission = hasNotificationPermission,
-                        isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                        onOpenPermissions = onOpenPermissions
-                    )
+                    Box(modifier = Modifier.blur(topBlur)) {
+                        StatusCard(
+                            uiState = uiState,
+                            hasUsageAccess = hasUsageAccess,
+                            hasNotificationPermission = hasNotificationPermission,
+                            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                            onOpenPermissions = onOpenPermissions
+                        )
+                    }
                 }
 
                 if (!hasUsageAccess) {
