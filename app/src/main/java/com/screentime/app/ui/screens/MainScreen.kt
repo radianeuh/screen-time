@@ -39,12 +39,20 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
@@ -58,7 +66,7 @@ import com.screentime.app.data.db.AppUsageSummary
 import com.screentime.app.ui.MainUiState
 import com.screentime.app.util.FormatUtils
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun MainScreen(
     uiState: MainUiState,
@@ -76,6 +84,31 @@ fun MainScreen(
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var lastOpenAt by remember { mutableStateOf(0L) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val focusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val imeVisible = WindowInsets.isImeVisible
+    var wasImeVisible by remember { mutableStateOf(false) }
+
+    LaunchedEffect(searchActive) {
+        if (searchActive) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+        } else {
+            searchQuery = ""
+        }
+    }
+
+    LaunchedEffect(imeVisible, searchActive) {
+        if (searchActive) {
+            if (wasImeVisible && !imeVisible) {
+                searchActive = false
+            }
+            wasImeVisible = imeVisible
+        } else {
+            wasImeVisible = false
+        }
+    }
+
     val filteredSummaries = remember(uiState.summaries, searchQuery) {
         val q = searchQuery.trim()
         if (q.isBlank()) uiState.summaries
@@ -89,16 +122,23 @@ fun MainScreen(
         topBar = {
             TopAppBar(
                 title = {
-                    if (searchActive) {
-                        OutlinedTextField(
-                            value = searchQuery,
-                            onValueChange = { searchQuery = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = { Text("Search app or package") },
-                            singleLine = true
-                        )
-                    } else {
-                        Text("Screen Time")
+                    androidx.compose.animation.AnimatedContent(
+                        targetState = searchActive,
+                        label = "search-title"
+                    ) { active ->
+                        if (active) {
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = { searchQuery = it },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .focusRequester(focusRequester),
+                                placeholder = { Text("Search app or package") },
+                                singleLine = true
+                            )
+                        } else {
+                            Text("Screen Time")
+                        }
                     }
                 },
                 scrollBehavior = scrollBehavior,
@@ -106,7 +146,7 @@ fun MainScreen(
                     IconButton(onClick = {
                         if (searchActive) {
                             searchActive = false
-                            searchQuery = ""
+                            keyboardController?.hide()
                         } else {
                             searchActive = true
                         }
@@ -156,21 +196,19 @@ fun MainScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                if (!searchActive) {
-                    item {
-                        StatusCard(
-                            uiState = uiState,
-                            hasUsageAccess = hasUsageAccess,
-                            hasNotificationPermission = hasNotificationPermission,
-                            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                            onOpenPermissions = onOpenPermissions
-                        )
-                    }
+                item {
+                    StatusCard(
+                        uiState = uiState,
+                        hasUsageAccess = hasUsageAccess,
+                        hasNotificationPermission = hasNotificationPermission,
+                        isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                        onOpenPermissions = onOpenPermissions
+                    )
+                }
 
-                    if (!hasUsageAccess) {
-                        item {
-                            MissingPermissionCard(onOpenPermissions = onOpenPermissions)
-                        }
+                if (!hasUsageAccess) {
+                    item {
+                        MissingPermissionCard(onOpenPermissions = onOpenPermissions)
                     }
                 }
 
