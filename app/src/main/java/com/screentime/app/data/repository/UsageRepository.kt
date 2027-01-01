@@ -185,8 +185,6 @@ class UsageRepository(private val context: Context) {
 
         if (inserted > 0 || cursor == null) {
             rebuildDerived(now)
-        } else {
-            compactOldEvents(now)
         }
 
         val newState = state.copy(
@@ -377,8 +375,6 @@ class UsageRepository(private val context: Context) {
             }
         }
 
-        compactOldEvents(nowMs)
-
         val aggregated = UsageCalculator.aggregateDaily(slices)
         for ((pkg, _) in aggregated.groupBy { it.packageName }) {
             val existing = appDao.get(pkg)
@@ -402,14 +398,6 @@ class UsageRepository(private val context: Context) {
                 )
             }
         }
-    }
-
-    private suspend fun compactOldEvents(nowMs: Long) {
-        val cutoffMs = nowMs - 14L * 24L * 60L * 60L * 1000L
-        val minRemaining = eventDao.minTimestamp() ?: return
-        if (minRemaining >= cutoffMs) return
-        eventDao.deleteBefore(cutoffMs)
-        runCatching { db.openHelper.writableDatabase.execSQL("VACUUM") }
     }
 
     private fun aggregateSlicesToSessionRows(slices: List<DailySlice>): List<SessionEntity> {
