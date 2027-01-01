@@ -204,21 +204,19 @@ fun MainScreen(
                 .padding(innerPadding)
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().blur(topBlur),
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 item {
-                    Box(modifier = Modifier.blur(topBlur)) {
-                        StatusCard(
-                            uiState = uiState,
-                            hasUsageAccess = hasUsageAccess,
-                            hasNotificationPermission = hasNotificationPermission,
-                            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                            onOpenPermissions = onOpenPermissions
-                        )
-                    }
+                    StatusCard(
+                        uiState = uiState,
+                        hasUsageAccess = hasUsageAccess,
+                        hasNotificationPermission = hasNotificationPermission,
+                        isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                        onOpenPermissions = onOpenPermissions
+                    )
                 }
 
                 if (!hasUsageAccess) {
