@@ -60,6 +60,9 @@ interface EventDao {
 
     @Query("DELETE FROM usage_events")
     suspend fun clearAll()
+
+    @Query("DELETE FROM usage_events WHERE timestampMs < :beforeMs")
+    suspend fun deleteBefore(beforeMs: Long)
 }
 
 @Dao
@@ -69,6 +72,12 @@ interface SessionDao {
 
     @Query("DELETE FROM sessions")
     suspend fun clearAll()
+
+    @Query("DELETE FROM sessions WHERE dateLocal >= :fromDateLocal")
+    suspend fun deleteFromDate(fromDateLocal: String)
+
+    @Query("SELECT MIN(dateLocal) FROM sessions")
+    suspend fun minDateLocal(): String?
 
     @Query("SELECT packageName, SUM(durationMs) as totalMs FROM sessions GROUP BY packageName")
     suspend fun lifetimeTotals(): List<PackageTotal>

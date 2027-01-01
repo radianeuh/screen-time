@@ -259,9 +259,17 @@ class UsageRepository(private val context: Context) {
                 existing?.firstSeenMs ?: Long.MAX_VALUE,
                 pkgEvents.minOfOrNull { it.timestampMs } ?: Long.MAX_VALUE)
                 .let { if (it == Long.MAX_VALUE) lastSeen else it }
-            val label = existing?.label?.takeIf { it.isNotBlank() && it != pkg } ?: resolveLabel(pkg)
-            val iconPath = existing?.iconPath ?: cacheIcon(pkg)
             val installed = isInstalled(pkg)
+            val label = if (installed) {
+                resolveLabel(pkg).takeIf { it.isNotBlank() } ?: existing?.label ?: pkg
+            } else {
+                existing?.label?.takeIf { it.isNotBlank() } ?: pkg
+            }
+            val iconPath = if (installed) {
+                cacheIcon(pkg) ?: existing?.iconPath
+            } else {
+                existing?.iconPath
+            }
             appDao.upsert(
                 AppEntity(
                     packageName = pkg,
@@ -270,7 +278,7 @@ class UsageRepository(private val context: Context) {
                     firstSeenMs = if (existing == null) firstSeen else minOf(existing.firstSeenMs, firstSeen),
                     lastSeenMs = if (existing == null) lastSeen else maxOf(existing.lastSeenMs, lastSeen),
                     isInstalled = installed,
-                    isUninstalledLegacy = !installed
+                    isUninstalledLegacy = existing?.isUninstalledLegacy == true || !installed
                 )
             )
         }
@@ -281,20 +289,14 @@ class UsageRepository(private val context: Context) {
         for (pkg in names) {
             val installed = isInstalled(pkg)
             val existing = appDao.get(pkg) ?: continue
-            if (existing.isInstalled != installed) {
-                val label = if (!installed) existing.label else resolveLabel(pkg)
-                val icon = existing.iconPath ?: cacheIcon(pkg)
-                appDao.upsert(
-                    existing.copy(
-                        isInstalled = installed,
-                        label = label,
-                        iconPath = icon,
-                        isUninstalledLegacy = existing.isUninstalledLegacy || !installed
-                    )
-                )
-            } else if (existing.iconPath == null && installed) {
-                val icon = cacheIcon(pkg)
-                if (icon != null) appDao.upsert(existing.copy(iconPath = icon))
+            if (installed) {
+                val label = resolveLabel(pkg).takeIf { it.isNotBlank() } ?: existing.label
+                val icon = cacheIcon(pkg) ?: existing.iconPath
+                if (existing.isInstalled != installed || existing.label != label || existing.iconPath != icon) {
+                    appDao.upsert(existing.copy(isInstalled = true, label = label, iconPath = icon))
+                }
+            } else if (existing.isInstalled) {
+                appDao.upsert(existing.copy(isInstalled = false, isUninstalledLegacy = true))
             }
         }
     }
@@ -355,15 +357,22 @@ class UsageRepository(private val context: Context) {
         val zone = ZoneId.systemDefault()
         val sessions = UsageCalculator.computeSessions(events, nowMs)
         val slices = UsageCalculator.splitByLocalDay(sessions, zone)
-        val aggregated = UsageCalculator.aggregateDaily(slices)
-
         val rebuilt = aggregateSlicesToSessionRows(slices)
 
+        val minDate = slices.minOfOrNull { it.dateLocal }
+
         db.withTransaction {
-            sessionDao.clearAll()
-            sessionDao.insertAll(rebuilt)
+            if (minDate != null) {
+                sessionDao.deleteFromDate(minDate)
+                sessionDao.insertAll(rebuilt)
+            } else if (events.isEmpty()) {
+                // no event-derived data to rebuild; keep compacted sessions
+            }
         }
 
+        compactOldEvents(nowMs)
+
+        val aggregated = UsageCalculator.aggregateDaily(slices)
         for ((pkg, _) in aggregated.groupBy { it.packageName }) {
             val existing = appDao.get(pkg)
             if (existing == null) {
@@ -386,6 +395,14 @@ class UsageRepository(private val context: Context) {
                 )
             }
         }
+    }
+
+    private suspend fun compactOldEvents(nowMs: Long) {
+        val cutoffMs = nowMs - 14L * 24L * 60L * 60L * 1000L
+        val minRemaining = eventDao.minTimestamp() ?: return
+        if (minRemaining >= cutoffMs) return
+        eventDao.deleteBefore(cutoffMs)
+        runCatching { db.openHelper.writableDatabase.execSQL("VACUUM") }
     }
 
     private fun aggregateSlicesToSessionRows(slices: List<DailySlice>): List<SessionEntity> {
