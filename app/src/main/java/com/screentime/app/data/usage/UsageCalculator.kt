@@ -71,7 +71,23 @@ object UsageCalculator {
             }
         }
 
-        for (event in sorted) {
+        fun isTransientPause(packageName: String, index: Int): Boolean {
+            val pauseTs = sorted[index].timestampMs
+            val limitTs = pauseTs + 30L * 60L * 1000L
+            for (j in (index + 1) until sorted.size) {
+                val next = sorted[j]
+                if (next.timestampMs > limitTs) return false
+                if (next.packageName != packageName) continue
+                when (next.eventType) {
+                    in START_TYPES -> return true
+                    ACTIVITY_STOPPED, MOVE_TO_BACKGROUND -> return false
+                }
+            }
+            return false
+        }
+
+        for (i in sorted.indices) {
+            val event = sorted[i]
             val pkg = event.packageName
             val ts = event.timestampMs
             when (event.eventType) {
@@ -87,13 +103,16 @@ object UsageCalculator {
                         }
                     }
                 }
-
-                in END_TYPES -> {
+                ACTIVITY_PAUSED -> {
+                    if (open.containsKey(pkg) && !isTransientPause(pkg, i)) {
+                        closePackage(pkg, ts, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
+                    }
+                }
+                MOVE_TO_BACKGROUND, ACTIVITY_STOPPED -> {
                     if (open.containsKey(pkg)) {
                         closePackage(pkg, ts, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
                     }
                 }
-
                 in GLOBAL_END_TYPES -> {
                     closeAll(ts, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
                 }
