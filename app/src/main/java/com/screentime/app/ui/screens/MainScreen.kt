@@ -18,7 +18,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material3.Card
@@ -29,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -39,6 +42,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import kotlinx.coroutines.Dispatchers
@@ -68,15 +72,50 @@ fun MainScreen(
     onImport: () -> Unit
 ) {
     var menuOpen by remember { mutableStateOf(false) }
+    var searchActive by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    var lastOpenAt by remember { mutableStateOf(0L) }
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior()
+    val filteredSummaries = remember(uiState.summaries, searchQuery) {
+        val q = searchQuery.trim()
+        if (q.isBlank()) uiState.summaries
+        else uiState.summaries.filter {
+            it.label.contains(q, ignoreCase = true) || it.packageName.contains(q, ignoreCase = true)
+        }
+    }
 
     Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         topBar = {
             TopAppBar(
-                title = { Text("Screen Time") },
+                title = {
+                    if (searchActive) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text("Search app or package") },
+                            singleLine = true
+                        )
+                    } else {
+                        Text("Screen Time")
+                    }
+                },
                 scrollBehavior = scrollBehavior,
                 actions = {
+                    IconButton(onClick = {
+                        if (searchActive) {
+                            searchActive = false
+                            searchQuery = ""
+                        } else {
+                            searchActive = true
+                        }
+                    }) {
+                        Icon(
+                            imageVector = if (searchActive) Icons.Filled.Close else Icons.Filled.Search,
+                            contentDescription = if (searchActive) "Close search" else "Search"
+                        )
+                    }
                     IconButton(onClick = onOpenPermissions) {
                         Icon(Icons.Filled.Settings, contentDescription = "Permissions")
                     }
@@ -117,30 +156,40 @@ fun MainScreen(
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                item {
-                    StatusCard(
-                        uiState = uiState,
-                        hasUsageAccess = hasUsageAccess,
-                        hasNotificationPermission = hasNotificationPermission,
-                        isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
-                        onOpenPermissions = onOpenPermissions
-                    )
-                }
-
-                if (!hasUsageAccess) {
+                if (!searchActive) {
                     item {
-                        MissingPermissionCard(onOpenPermissions = onOpenPermissions)
+                        StatusCard(
+                            uiState = uiState,
+                            hasUsageAccess = hasUsageAccess,
+                            hasNotificationPermission = hasNotificationPermission,
+                            isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
+                            onOpenPermissions = onOpenPermissions
+                        )
+                    }
+
+                    if (!hasUsageAccess) {
+                        item {
+                            MissingPermissionCard(onOpenPermissions = onOpenPermissions)
+                        }
                     }
                 }
 
-                if (uiState.summaries.isEmpty() && !uiState.isLoading) {
+                if (filteredSummaries.isEmpty() && !uiState.isLoading) {
                     item {
                         EmptyStateCard(hasUsageAccess = hasUsageAccess)
                     }
                 }
 
-                items(uiState.summaries, key = { it.packageName }) { app ->
-                    AppUsageRow(app = app, onClick = { onOpenApp(app.packageName) })
+                items(filteredSummaries, key = { it.packageName }) { app ->
+                    AppUsageRow(
+                        app = app,
+                        onClick = {
+                            val now = System.currentTimeMillis()
+                            if (now - lastOpenAt < 600L) return@AppUsageRow
+                            lastOpenAt = now
+                            onOpenApp(app.packageName)
+                        }
+                    )
                 }
 
                 item {
