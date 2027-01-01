@@ -36,12 +36,14 @@ class UsageCalculatorTest {
     @Test
     fun basicSession_resumeThenPause() {
         val start = localMillis("2026-01-02T10:00:00Z")
-        val end = localMillis("2026-01-02T10:30:00Z")
+        val pause = localMillis("2026-01-02T10:30:00Z")
+        val stop = pause + 500
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, start, 1),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 2)
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, pause, 2),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, stop, 3)
         )
-        val sessions = UsageCalculator.computeSessions(events, nowMs = end + 1000)
+        val sessions = UsageCalculator.computeSessions(events, nowMs = stop + 1000)
         assertEquals(1, sessions.size)
         assertEquals(30 * 60 * 1000L, sessions[0].endMs - sessions[0].startMs)
         assertEquals(false, sessions[0].isEstimated)
@@ -53,7 +55,8 @@ class UsageCalculatorTest {
         val end = localMillis("2026-01-02T05:30:00Z")
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, start, 1),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 2)
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 2),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, end + 500, 3)
         )
         val sessions = UsageCalculator.computeSessions(events, nowMs = end + 1000)
         val slices = UsageCalculator.splitByLocalDay(sessions, zone)
@@ -88,7 +91,8 @@ class UsageCalculatorTest {
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, start1, 1),
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, start2, 2),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end2, 3)
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end2, 3),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, end2 + 500, 4)
         )
         val sessions = UsageCalculator.computeSessions(events, nowMs = end2 + 1000)
         assertEquals(2, sessions.size)
@@ -133,7 +137,8 @@ class UsageCalculatorTest {
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, start, 1),
             event("com.a", UsageCalculator.MOVE_TO_FOREGROUND, dupStart, 2),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 3)
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 3),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, end + 500, 4)
         )
         val sessions = UsageCalculator.computeSessions(events, nowMs = end + 1000)
         assertEquals(1, sessions.size)
@@ -147,7 +152,9 @@ class UsageCalculatorTest {
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, t0, 1),
             event("com.b", UsageCalculator.ACTIVITY_RESUMED, t0 + 5 * 60000, 2),
             event("com.a", UsageCalculator.ACTIVITY_PAUSED, t0 + 10 * 60000, 3),
-            event("com.b", UsageCalculator.ACTIVITY_PAUSED, t0 + 20 * 60000, 4)
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, t0 + 10 * 60000 + 500, 4),
+            event("com.b", UsageCalculator.ACTIVITY_PAUSED, t0 + 20 * 60000, 5),
+            event("com.b", UsageCalculator.ACTIVITY_STOPPED, t0 + 20 * 60000 + 500, 6)
         )
         val sessions = UsageCalculator.computeSessions(events, nowMs = t0 + 30 * 60000)
         assertEquals(2, sessions.size)
@@ -166,8 +173,10 @@ class UsageCalculatorTest {
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, day1Start, 1),
             event("com.a", UsageCalculator.ACTIVITY_PAUSED, day1End, 2),
-            event("com.a", UsageCalculator.ACTIVITY_RESUMED, day2Start, 3),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, day2End, 4)
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, day1End + 500, 3),
+            event("com.a", UsageCalculator.ACTIVITY_RESUMED, day2Start, 4),
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, day2End, 5),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, day2End + 500, 6)
         )
         val totals = UsageCalculator.computeDailyTotals(events, nowMs = day2End + 1000, zoneId = ZoneId.of("UTC"))
         assertEquals(2, totals.size)
@@ -183,8 +192,9 @@ class UsageCalculatorTest {
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, t0, 1),
             event("com.a", UsageCalculator.ACTIVITY_PAUSED, t0 + 60000, 2),
-            event("com.b", UsageCalculator.MOVE_TO_FOREGROUND, t0 + 120000, 3),
-            event("com.b", UsageCalculator.MOVE_TO_BACKGROUND, t0 + 180000, 4)
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, t0 + 60500, 3),
+            event("com.b", UsageCalculator.MOVE_TO_FOREGROUND, t0 + 120000, 4),
+            event("com.b", UsageCalculator.MOVE_TO_BACKGROUND, t0 + 180000, 5)
         )
         val now = t0 + 300000
         val a = UsageCalculator.computeDailyTotals(events, nowMs = now, zoneId = ZoneId.of("UTC"))
@@ -197,7 +207,8 @@ class UsageCalculatorTest {
         val t0 = localMillis("2026-01-02T10:00:00Z")
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, t0, 1),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, t0 - 1000, 2)
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, t0 - 1000, 2),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, t0 - 500, 3)
         )
         val sessions = UsageCalculator.computeSessions(events, nowMs = t0 + 1000)
         assertTrue(sessions.isEmpty() || sessions.all { it.endMs >= it.startMs })
@@ -222,7 +233,8 @@ class UsageCalculatorTest {
         val end = localMillis("2026-01-02T10:10:00Z")
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, start, 1),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 2)
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 2),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, end + 500, 3)
         )
         val duplicatedInput = events + events
         val totals = UsageCalculator.computeDailyTotals(duplicatedInput, nowMs = end + 1000, zoneId = ZoneId.of("UTC"))
@@ -236,7 +248,8 @@ class UsageCalculatorTest {
         val end = ZonedDateTime.of(2026, 3, 9, 0, 30, 0, 0, zone).toInstant().toEpochMilli()
         val events = listOf(
             event("com.a", UsageCalculator.ACTIVITY_RESUMED, start, 1),
-            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 2)
+            event("com.a", UsageCalculator.ACTIVITY_PAUSED, end, 2),
+            event("com.a", UsageCalculator.ACTIVITY_STOPPED, end + 500, 3)
         )
         val totals = UsageCalculator.computeDailyTotals(events, nowMs = end + 1000, zoneId = zone)
         assertEquals(2, totals.size)
