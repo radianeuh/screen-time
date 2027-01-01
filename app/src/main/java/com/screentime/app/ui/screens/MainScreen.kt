@@ -151,10 +151,12 @@ fun MainScreen(
                             searchActive = true
                         }
                     }) {
-                        Icon(
-                            imageVector = if (searchActive) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = if (searchActive) "Close search" else "Search"
-                        )
+                        androidx.compose.animation.AnimatedContent(targetState = searchActive, label = "search-icon") { active ->
+                            Icon(
+                                imageVector = if (active) Icons.Filled.Close else Icons.Filled.Search,
+                                contentDescription = if (active) "Close search" else "Search"
+                            )
+                        }
                     }
                     IconButton(onClick = onOpenPermissions) {
                         Icon(Icons.Filled.Settings, contentDescription = "Permissions")
