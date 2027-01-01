@@ -61,7 +61,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.font.FontWeight
@@ -94,12 +93,6 @@ fun MainScreen(
     val imeVisible = WindowInsets.isImeVisible
     var wasImeVisible by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
-    val scrolling = listState.isScrollInProgress
-    val topBlur by animateDpAsState(
-        targetValue = if (scrolling) 4.dp else 0.dp,
-        animationSpec = if (scrolling) androidx.compose.animation.core.tween(durationMillis = 80) else androidx.compose.animation.core.tween(durationMillis = 220),
-        label = "scroll-blur"
-    )
 
     LaunchedEffect(searchActive) {
         if (searchActive) {
@@ -206,7 +199,7 @@ fun MainScreen(
                 .padding(innerPadding)
         ) {
             LazyColumn(
-                modifier = Modifier.fillMaxSize().blur(topBlur),
+                modifier = Modifier.fillMaxSize(),
                 state = listState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
