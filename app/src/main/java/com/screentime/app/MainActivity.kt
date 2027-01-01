@@ -59,7 +59,7 @@ class MainActivity : ComponentActivity() {
                 }
 
                 val exportLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.CreateDocument("application/json")
+                    ActivityResultContracts.CreateDocument("application/octet-stream")
                 ) { uri ->
                     if (uri != null) {
                         viewModel.exportBackup(uri) { result ->
@@ -130,8 +130,8 @@ class MainActivity : ComponentActivity() {
                         }
                         startActivity(intent)
                     },
-                    onExport = { exportLauncher.launch("screen-time-backup.json") },
-                    onImport = { importLauncher.launch(arrayOf("application/json", "text/plain", "*/*")) }
+                    onExport = { exportLauncher.launch("screen-time-backup.db") },
+                    onImport = { importLauncher.launch(arrayOf("application/octet-stream", "application/x-sqlite3", "application/json", "*/*")) }
                 )
             }
         }

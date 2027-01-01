@@ -12,7 +12,7 @@ A simple, private Android screen-time tracker that keeps a lifetime record of ap
 - Handles sessions that cross midnight, running sessions, missing end events, screen-off/shutdown ends, reboot/update restarts, and UTC timestamps with local-day grouping.
 - Imports available historical usage on first run. Older system aggregate data (before event coverage) is imported only as clearly labeled estimated daily totals and is never double-counted with event-derived data.
 - Keeps history for uninstalled apps (cached label/icon when available).
-- Exports/imports the full log to a JSON backup file.
+- Exports/imports the full log to a compact SQLite database backup (`.db`), with legacy JSON import still supported.
 - No network permission, no analytics, no accounts.
 
 ## Build
@@ -66,7 +66,7 @@ The app needs:
 
 ## Backup / restore
 
-Use the main-screen menu to export or import a JSON backup. The backup includes raw events, app metadata, and imported legacy daily totals. Import is deduplicated.
+Use the main-screen menu to export or import a backup. Export creates a compact SQLite `.db` snapshot (much smaller than JSON). Import accepts `.db` backups (and legacy JSON backups) and merges/deduplicates data.
 
 ## Reliability notes
 

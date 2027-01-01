@@ -437,143 +437,228 @@ class UsageRepository(private val context: Context) {
 
     suspend fun exportBackup(uri: android.net.Uri): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val events = eventDao.getAll()
-            val apps = db.appDao().getAllApps()
-            val legacy = legacyDao.getAll()
-            val state = syncStateDao.get()
-            val root = JSONObject()
-            root.put("version", 1)
-            root.put("exportedAtMs", System.currentTimeMillis())
-            root.put("trackingStartedMs", state?.trackingStartedMs ?: JSONObject.NULL)
-            root.put("lastSyncMs", state?.lastSyncMs ?: JSONObject.NULL)
-
-            val appsArr = JSONArray()
-            for (app in apps) {
-                val o = JSONObject()
-                o.put("packageName", app.packageName)
-                o.put("label", app.label)
-                o.put("iconPath", app.iconPath)
-                o.put("firstSeenMs", app.firstSeenMs)
-                o.put("lastSeenMs", app.lastSeenMs)
-                o.put("isInstalled", app.isInstalled)
-                o.put("isUninstalledLegacy", app.isUninstalledLegacy)
-                appsArr.put(o)
-            }
-            root.put("apps", appsArr)
-
-            val eventsArr = JSONArray()
-            for (e in events) {
-                val o = JSONObject()
-                o.put("packageName", e.packageName)
-                o.put("className", e.className)
-                o.put("eventType", e.eventType)
-                o.put("timestampMs", e.timestampMs)
-                o.put("dedupeKey", e.dedupeKey)
-                eventsArr.put(o)
-            }
-            root.put("events", eventsArr)
-
-            val legacyArr = JSONArray()
-            for (l in legacy) {
-                val o = JSONObject()
-                o.put("packageName", l.packageName)
-                o.put("dateLocal", l.dateLocal)
-                o.put("totalMs", l.totalMs)
-                o.put("importedAtMs", l.importedAtMs)
-                legacyArr.put(o)
-            }
-            root.put("legacyDailyUsage", legacyArr)
-
+            val tmp = File(context.cacheDir, "screen-time-backup.db")
+            if (tmp.exists()) tmp.delete()
+            db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(FULL)").close()
+            db.openHelper.writableDatabase.execSQL("VACUUM INTO ?", arrayOf(tmp.absolutePath))
             context.contentResolver.openOutputStream(uri)?.use { out ->
-                out.write(root.toString().toByteArray(Charsets.UTF_8))
+                tmp.inputStream().use { input -> input.copyTo(out) }
             } ?: error("Unable to open output stream")
+            tmp.delete()
+            Unit
         }
     }
 
     suspend fun importBackup(uri: android.net.Uri): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
-            val text = context.contentResolver.openInputStream(uri)?.use { it.readBytes().toString(Charsets.UTF_8) }
+            val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: error("Unable to open input stream")
-            val root = JSONObject(text)
-            val appsArr = root.optJSONArray("apps") ?: JSONArray()
-            for (i in 0 until appsArr.length()) {
-                val o = appsArr.getJSONObject(i)
-                val pkg = o.getString("packageName")
-                val existing = appDao.get(pkg)
-                val incoming = AppEntity(
-                    packageName = pkg,
-                    label = o.optString("label", pkg),
-                    iconPath = existing?.iconPath ?: o.optString("iconPath", null),
-                    firstSeenMs = o.optLong("firstSeenMs", 0L),
-                    lastSeenMs = o.optLong("lastSeenMs", 0L),
-                    isInstalled = isInstalled(pkg),
-                    isUninstalledLegacy = o.optBoolean("isUninstalledLegacy", false) || !isInstalled(pkg)
-                )
-                if (existing == null) {
-                    appDao.upsert(incoming)
-                } else {
-                    appDao.upsert(
-                        existing.copy(
-                            label = if (existing.label != existing.packageName) existing.label else incoming.label,
-                            firstSeenMs = minOf(existing.firstSeenMs, incoming.firstSeenMs).takeIf { it > 0 } ?: existing.firstSeenMs,
-                            lastSeenMs = maxOf(existing.lastSeenMs, incoming.lastSeenMs),
-                            isUninstalledLegacy = existing.isUninstalledLegacy || incoming.isUninstalledLegacy,
-                            iconPath = existing.iconPath ?: incoming.iconPath
-                        )
-                    )
-                }
+            val isSqlite = bytes.size >= 16 && String(bytes.copyOfRange(0, 15), Charsets.US_ASCII) == "SQLite format 3"
+            if (isSqlite) {
+                importFromSqlite(bytes)
+            } else {
+                importFromJson(String(bytes, Charsets.UTF_8))
             }
-
-            val eventsArr = root.optJSONArray("events") ?: JSONArray()
-            val batch = mutableListOf<UsageEventEntity>()
-            for (i in 0 until eventsArr.length()) {
-                val o = eventsArr.getJSONObject(i)
-                val pkg = o.optString("packageName", "")
-                if (pkg.isBlank()) continue
-                val type = o.optInt("eventType", 0)
-                val ts = o.optLong("timestampMs", 0L)
-                if (ts <= 0L) continue
-                val className = if (o.isNull("className")) null else o.optString("className", null)
-                val dedupe = o.optString("dedupeKey", "$pkg|$type|$ts|${className.orEmpty()}")
-                batch.add(
-                    UsageEventEntity(
-                        packageName = pkg,
-                        className = className,
-                        eventType = type,
-                        timestampMs = ts,
-                        dedupeKey = dedupe
-                    )
-                )
-                if (batch.size >= 1000) {
-                    eventDao.insertAll(batch.toList())
-                    batch.clear()
-                }
-            }
-            if (batch.isNotEmpty()) eventDao.insertAll(batch)
-
-            val legacyArr = root.optJSONArray("legacyDailyUsage") ?: JSONArray()
-            val legacyRows = mutableListOf<LegacyDailyUsageEntity>()
-            for (i in 0 until legacyArr.length()) {
-                val o = legacyArr.getJSONObject(i)
-                legacyRows.add(
-                    LegacyDailyUsageEntity(
-                        packageName = o.getString("packageName"),
-                        dateLocal = o.getString("dateLocal"),
-                        totalMs = o.getLong("totalMs"),
-                        importedAtMs = o.optLong("importedAtMs", System.currentTimeMillis())
-                    )
-                )
-            }
-            if (legacyRows.isNotEmpty()) legacyDao.insertAll(legacyRows)
-
-            val state = syncStateDao.get() ?: SyncStateEntity(id = 1, trackingStartedMs = null, lastSyncMs = null, lastEventCursorMs = null, lastImportedAggregatedUntilMs = null)
-            val importedTracking = if (root.isNull("trackingStartedMs")) null else root.optLong("trackingStartedMs")
-            val mergedTracking = listOfNotNull(state.trackingStartedMs, importedTracking).minOrNull()
-            syncStateDao.upsert(state.copy(trackingStartedMs = mergedTracking ?: state.trackingStartedMs))
-
-            rebuildDerived(System.currentTimeMillis())
-            eventsArr.length()
         }
+    }
+
+    private suspend fun importFromSqlite(bytes: ByteArray): Int {
+        val tmp = File(context.cacheDir, "screen-time-import.db")
+        if (tmp.exists()) tmp.delete()
+        tmp.writeBytes(bytes)
+        val sqlite = android.database.sqlite.SQLiteDatabase.openDatabase(
+            tmp.absolutePath,
+            null,
+            android.database.sqlite.SQLiteDatabase.OPEN_READONLY
+        )
+        var importedEvents = 0
+        try {
+            if (tableExists(sqlite, "apps")) {
+                sqlite.rawQuery("SELECT packageName,label,iconPath,firstSeenMs,lastSeenMs,isInstalled,isUninstalledLegacy FROM apps", null).use { c ->
+                    while (c.moveToNext()) {
+                        val pkg = c.getString(0) ?: continue
+                        val existing = appDao.get(pkg)
+                        val incoming = AppEntity(
+                            packageName = pkg,
+                            label = c.getString(1) ?: pkg,
+                            iconPath = existing?.iconPath ?: c.getStringOrNullSafe(2),
+                            firstSeenMs = c.getLong(3),
+                            lastSeenMs = c.getLong(4),
+                            isInstalled = isInstalled(pkg),
+                            isUninstalledLegacy = (c.getInt(6) != 0) || !isInstalled(pkg)
+                        )
+                        if (existing == null) {
+                            appDao.upsert(incoming)
+                        } else {
+                            appDao.upsert(
+                                existing.copy(
+                                    label = if (existing.label != existing.packageName) existing.label else incoming.label,
+                                    firstSeenMs = minOf(existing.firstSeenMs, incoming.firstSeenMs).takeIf { it > 0 } ?: existing.firstSeenMs,
+                                    lastSeenMs = maxOf(existing.lastSeenMs, incoming.lastSeenMs),
+                                    isUninstalledLegacy = existing.isUninstalledLegacy || incoming.isUninstalledLegacy,
+                                    iconPath = existing.iconPath ?: incoming.iconPath
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (tableExists(sqlite, "usage_events")) {
+                val batch = mutableListOf<UsageEventEntity>()
+                sqlite.rawQuery("SELECT packageName,className,eventType,timestampMs,dedupeKey FROM usage_events", null).use { c ->
+                    while (c.moveToNext()) {
+                        val pkg = c.getString(0) ?: continue
+                        val type = c.getInt(2)
+                        val ts = c.getLong(3)
+                        if (ts <= 0L) continue
+                        val className = c.getStringOrNullSafe(1)
+                        val dedupe = c.getString(4) ?: "$pkg|$type|$ts|${className.orEmpty()}"
+                        batch.add(
+                            UsageEventEntity(
+                                packageName = pkg,
+                                className = className,
+                                eventType = type,
+                                timestampMs = ts,
+                                dedupeKey = dedupe
+                            )
+                        )
+                        importedEvents++
+                        if (batch.size >= 1000) {
+                            eventDao.insertAll(batch.toList())
+                            batch.clear()
+                        }
+                    }
+                }
+                if (batch.isNotEmpty()) eventDao.insertAll(batch)
+            }
+
+            if (tableExists(sqlite, "legacy_daily_usage")) {
+                val legacyRows = mutableListOf<LegacyDailyUsageEntity>()
+                sqlite.rawQuery("SELECT packageName,dateLocal,totalMs,importedAtMs FROM legacy_daily_usage", null).use { c ->
+                    while (c.moveToNext()) {
+                        legacyRows.add(
+                            LegacyDailyUsageEntity(
+                                packageName = c.getString(0) ?: continue,
+                                dateLocal = c.getString(1) ?: continue,
+                                totalMs = c.getLong(2),
+                                importedAtMs = c.getLong(3)
+                            )
+                        )
+                    }
+                }
+                if (legacyRows.isNotEmpty()) legacyDao.insertAll(legacyRows)
+            }
+
+            if (tableExists(sqlite, "sync_state")) {
+                sqlite.rawQuery("SELECT trackingStartedMs FROM sync_state WHERE id = 1", null).use { c ->
+                    if (c.moveToFirst()) {
+                        val importedTracking = if (c.isNull(0)) null else c.getLong(0)
+                        val state = syncStateDao.get() ?: SyncStateEntity(id = 1, trackingStartedMs = null, lastSyncMs = null, lastEventCursorMs = null, lastImportedAggregatedUntilMs = null)
+                        val mergedTracking = listOfNotNull(state.trackingStartedMs, importedTracking).minOrNull()
+                        syncStateDao.upsert(state.copy(trackingStartedMs = mergedTracking ?: state.trackingStartedMs))
+                    }
+                }
+            }
+        } finally {
+            sqlite.close()
+            tmp.delete()
+        }
+
+        rebuildDerived(System.currentTimeMillis())
+        return importedEvents
+    }
+
+    private suspend fun importFromJson(text: String): Int {
+        val root = JSONObject(text)
+        val appsArr = root.optJSONArray("apps") ?: JSONArray()
+        for (i in 0 until appsArr.length()) {
+            val o = appsArr.getJSONObject(i)
+            val pkg = o.getString("packageName")
+            val existing = appDao.get(pkg)
+            val incoming = AppEntity(
+                packageName = pkg,
+                label = o.optString("label", pkg),
+                iconPath = existing?.iconPath ?: o.optString("iconPath", null),
+                firstSeenMs = o.optLong("firstSeenMs", 0L),
+                lastSeenMs = o.optLong("lastSeenMs", 0L),
+                isInstalled = isInstalled(pkg),
+                isUninstalledLegacy = o.optBoolean("isUninstalledLegacy", false) || !isInstalled(pkg)
+            )
+            if (existing == null) {
+                appDao.upsert(incoming)
+            } else {
+                appDao.upsert(
+                    existing.copy(
+                        label = if (existing.label != existing.packageName) existing.label else incoming.label,
+                        firstSeenMs = minOf(existing.firstSeenMs, incoming.firstSeenMs).takeIf { it > 0 } ?: existing.firstSeenMs,
+                        lastSeenMs = maxOf(existing.lastSeenMs, incoming.lastSeenMs),
+                        isUninstalledLegacy = existing.isUninstalledLegacy || incoming.isUninstalledLegacy,
+                        iconPath = existing.iconPath ?: incoming.iconPath
+                    )
+                )
+            }
+        }
+
+        val eventsArr = root.optJSONArray("events") ?: JSONArray()
+        val batch = mutableListOf<UsageEventEntity>()
+        for (i in 0 until eventsArr.length()) {
+            val o = eventsArr.getJSONObject(i)
+            val pkg = o.optString("packageName", "")
+            if (pkg.isBlank()) continue
+            val type = o.optInt("eventType", 0)
+            val ts = o.optLong("timestampMs", 0L)
+            if (ts <= 0L) continue
+            val className = if (o.isNull("className")) null else o.optString("className", null)
+            val dedupe = o.optString("dedupeKey", "$pkg|$type|$ts|${className.orEmpty()}")
+            batch.add(
+                UsageEventEntity(
+                    packageName = pkg,
+                    className = className,
+                    eventType = type,
+                    timestampMs = ts,
+                    dedupeKey = dedupe
+                )
+            )
+            if (batch.size >= 1000) {
+                eventDao.insertAll(batch.toList())
+                batch.clear()
+            }
+        }
+        if (batch.isNotEmpty()) eventDao.insertAll(batch)
+
+        val legacyArr = root.optJSONArray("legacyDailyUsage") ?: JSONArray()
+        val legacyRows = mutableListOf<LegacyDailyUsageEntity>()
+        for (i in 0 until legacyArr.length()) {
+            val o = legacyArr.getJSONObject(i)
+            legacyRows.add(
+                LegacyDailyUsageEntity(
+                    packageName = o.getString("packageName"),
+                    dateLocal = o.getString("dateLocal"),
+                    totalMs = o.getLong("totalMs"),
+                    importedAtMs = o.optLong("importedAtMs", System.currentTimeMillis())
+                )
+            )
+        }
+        if (legacyRows.isNotEmpty()) legacyDao.insertAll(legacyRows)
+
+        val state = syncStateDao.get() ?: SyncStateEntity(id = 1, trackingStartedMs = null, lastSyncMs = null, lastEventCursorMs = null, lastImportedAggregatedUntilMs = null)
+        val importedTracking = if (root.isNull("trackingStartedMs")) null else root.optLong("trackingStartedMs")
+        val mergedTracking = listOfNotNull(state.trackingStartedMs, importedTracking).minOrNull()
+        syncStateDao.upsert(state.copy(trackingStartedMs = mergedTracking ?: state.trackingStartedMs))
+
+        rebuildDerived(System.currentTimeMillis())
+        return eventsArr.length()
+    }
+
+    private fun tableExists(db: android.database.sqlite.SQLiteDatabase, name: String): Boolean {
+        db.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name=?", arrayOf(name)).use { c ->
+            return c.moveToFirst()
+        }
+    }
+
+    private fun android.database.Cursor.getStringOrNullSafe(index: Int): String? {
+        return if (isNull(index)) null else getString(index)
     }
 
     suspend fun getTrackingStartedMs(): Long? = withContext(Dispatchers.IO) {
