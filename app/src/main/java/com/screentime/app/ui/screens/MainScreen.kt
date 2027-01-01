@@ -37,8 +37,12 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
@@ -164,6 +168,11 @@ private fun StatusCard(
                 text = "Lifetime usage",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = "Total time (all apps combined): " + FormatUtils.formatDuration(uiState.summaries.sumOf { it.totalMs }),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -301,14 +310,50 @@ private fun AppUsageRow(app: AppUsageSummary, onClick: () -> Unit) {
     }
 }
 
+private object IconCache {
+    private val cache = object : LinkedHashMap<String, ImageBitmap?>(64, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, ImageBitmap?>?): Boolean = size > 128
+    }
+
+    @Synchronized
+    fun getCached(path: String): ImageBitmap? {
+        if (cache.containsKey(path)) return cache[path]
+        return null
+    }
+
+    @Synchronized
+    fun has(path: String): Boolean = cache.containsKey(path)
+
+    @Synchronized
+    fun put(path: String, value: ImageBitmap?) {
+        cache[path] = value
+    }
+}
+
 @Composable
 fun AppIcon(iconPath: String?, label: String, modifier: Modifier = Modifier.size(44.dp)) {
-    val bitmap = remember(iconPath) {
-        if (iconPath == null) null else runCatching { BitmapFactory.decodeFile(iconPath) }.getOrNull()
+    val bitmap by produceState<ImageBitmap?>(initialValue = iconPath?.let { if (IconCache.has(it)) IconCache.getCached(it) else null }, key1 = iconPath) {
+        if (iconPath == null) {
+            value = null
+        } else {
+            val cached = if (IconCache.has(iconPath)) IconCache.getCached(iconPath) else null
+            if (IconCache.has(iconPath)) {
+                value = cached
+            } else {
+                val decoded = withContext(Dispatchers.IO) {
+                    runCatching {
+                        val opts = BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
+                        BitmapFactory.decodeFile(iconPath, opts)?.asImageBitmap()
+                    }.getOrNull()
+                }
+                IconCache.put(iconPath, decoded)
+                value = decoded
+            }
+        }
     }
     if (bitmap != null) {
         Image(
-            bitmap = bitmap.asImageBitmap(),
+            bitmap = bitmap!!,
             contentDescription = label,
             modifier = modifier
         )

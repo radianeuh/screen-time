@@ -577,7 +577,17 @@ class UsageRepository(private val context: Context) {
     }
 
     suspend fun getTrackingStartedMs(): Long? = withContext(Dispatchers.IO) {
-        syncStateDao.get()?.trackingStartedMs
+        val eventMin = eventDao.minTimestamp()
+        val legacyMin = legacyDao.getAll().minOfOrNull { row ->
+            runCatching {
+                java.time.LocalDate.parse(row.dateLocal)
+                    .atStartOfDay(java.time.ZoneId.systemDefault())
+                    .toInstant()
+                    .toEpochMilli()
+            }.getOrNull() ?: Long.MAX_VALUE
+        }?.takeIf { it != Long.MAX_VALUE }
+        val appMin = db.appDao().getAllApps().minOfOrNull { it.firstSeenMs }?.takeIf { it > 0L }
+        listOfNotNull(eventMin, legacyMin, appMin).minOrNull()
     }
 
     suspend fun getLastSyncMs(): Long? = withContext(Dispatchers.IO) {

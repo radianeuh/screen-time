@@ -1,5 +1,8 @@
 package com.screentime.app.ui.navigation
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +60,14 @@ fun AppNav(
         }
     }
 
-    NavHost(navController = navController, startDestination = Routes.MAIN) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.MAIN,
+        enterTransition = { fadeIn(animationSpec = tween(150)) },
+        exitTransition = { fadeOut(animationSpec = tween(150)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(150)) },
+        popExitTransition = { fadeOut(animationSpec = tween(150)) }
+    ) {
         composable(Routes.MAIN) {
             MainScreen(
                 uiState = uiState,
