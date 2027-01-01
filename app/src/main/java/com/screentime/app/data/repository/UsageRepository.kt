@@ -184,10 +184,7 @@ class UsageRepository(private val context: Context) {
             importLegacyAggregated(usm, trackingStarted, events.minOfOrNull { it.timestampMs } ?: now, now)
         }
 
-        val hasSessions = sessionDao.lifetimeTotals().isNotEmpty()
-        if (inserted > 0 || cursor == null || !hasSessions) {
-            rebuildDerived(now)
-        }
+        rebuildDerived(now)
 
         val newState = state.copy(
             trackingStartedMs = trackingStarted,
