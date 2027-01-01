@@ -170,7 +170,7 @@ private fun StatusCard(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Total time:" + FormatUtils.formatDuration(uiState.summaries.sumOf { it.totalMs }),
+                text = "Total time: " + FormatUtils.formatDuration(uiState.summaries.sumOf { it.totalMs }),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
