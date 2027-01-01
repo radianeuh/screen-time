@@ -58,6 +58,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 message = null,
                 hasUsageAccess = repo.hasUsageAccess()
             )
+
+            val cachedSummaries = withContext(Dispatchers.IO) { repo.getSummaries() }
+            val cachedTrackingStarted = withContext(Dispatchers.IO) { repo.getTrackingStartedMs() }
+            val cachedLastSync = withContext(Dispatchers.IO) { repo.getLastSyncMs() }
+            if (cachedSummaries.isNotEmpty() || current.summaries.isNotEmpty()) {
+                _uiState.value = _uiState.value.copy(
+                    isLoading = false,
+                    summaries = cachedSummaries,
+                    trackingStartedMs = cachedTrackingStarted,
+                    lastSyncMs = cachedLastSync,
+                    hasUsageAccess = repo.hasUsageAccess()
+                )
+            }
+
             val result = withContext(Dispatchers.IO) { repo.sync() }
             val summaries = withContext(Dispatchers.IO) { repo.getSummaries() }
             val trackingStarted = withContext(Dispatchers.IO) { repo.getTrackingStartedMs() }

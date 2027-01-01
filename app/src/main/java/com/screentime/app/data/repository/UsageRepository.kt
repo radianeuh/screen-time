@@ -75,13 +75,13 @@ class UsageRepository(private val context: Context) {
     suspend fun getSummaries(): List<AppUsageSummary> = withContext(Dispatchers.IO) {
         val apps = appDaoAll()
         val totals = sessionDao.lifetimeTotals().associate { it.packageName to it.totalMs }
-        val legacy = legacyDao.lifetimeTotals().associate { it.packageName to it.totalMs }
         val earliestEvent = eventDao.minTimestamp()
         val zone = ZoneId.systemDefault()
         val earliestEventDate = earliestEvent?.let { Instant.ofEpochMilli(it).atZone(zone).toLocalDate() }
+        val legacyByPackage = legacyDao.getAll().groupBy { it.packageName }
         apps.mapNotNull { app ->
             val eventTotal = totals[app.packageName] ?: 0L
-            val legacyRows = legacyDao.getForPackage(app.packageName)
+            val legacyRows = legacyByPackage[app.packageName].orEmpty()
             val legacyOnly = if (earliestEventDate == null) {
                 legacyRows.sumOf { it.totalMs }
             } else {
@@ -183,7 +183,11 @@ class UsageRepository(private val context: Context) {
             importLegacyAggregated(usm, trackingStarted, events.minOfOrNull { it.timestampMs } ?: now, now)
         }
 
-        rebuildDerived(now)
+        if (inserted > 0 || cursor == null) {
+            rebuildDerived(now)
+        } else {
+            compactOldEvents(now)
+        }
 
         val newState = state.copy(
             trackingStartedMs = trackingStarted,
@@ -289,14 +293,17 @@ class UsageRepository(private val context: Context) {
         for (pkg in names) {
             val installed = isInstalled(pkg)
             val existing = appDao.get(pkg) ?: continue
-            if (installed) {
-                val label = resolveLabel(pkg).takeIf { it.isNotBlank() } ?: existing.label
-                val icon = cacheIcon(pkg) ?: existing.iconPath
-                if (existing.isInstalled != installed || existing.label != label || existing.iconPath != icon) {
-                    appDao.upsert(existing.copy(isInstalled = true, label = label, iconPath = icon))
+            if (existing.isInstalled != installed) {
+                if (installed) {
+                    val label = resolveLabel(pkg).takeIf { it.isNotBlank() } ?: existing.label
+                    val icon = existing.iconPath ?: cacheIcon(pkg)
+                    appDao.upsert(existing.copy(isInstalled = true, label = label, iconPath = icon, isUninstalledLegacy = existing.isUninstalledLegacy))
+                } else {
+                    appDao.upsert(existing.copy(isInstalled = false, isUninstalledLegacy = true))
                 }
-            } else if (existing.isInstalled) {
-                appDao.upsert(existing.copy(isInstalled = false, isUninstalledLegacy = true))
+            } else if (installed && existing.iconPath == null) {
+                val icon = cacheIcon(pkg)
+                if (icon != null) appDao.upsert(existing.copy(iconPath = icon))
             }
         }
     }
