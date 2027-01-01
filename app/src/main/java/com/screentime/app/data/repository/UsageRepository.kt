@@ -91,7 +91,8 @@ class UsageRepository(private val context: Context) {
                 }.sumOf { it.totalMs }
             }
             val total = eventTotal + legacyOnly
-            if (total <= 0L) return@mapNotNull null
+            val recentlySeen = app.lastSeenMs > 0L && (System.currentTimeMillis() - app.lastSeenMs) < 7L * 24L * 60L * 60L * 1000L
+            if (total <= 0L && !recentlySeen) return@mapNotNull null
             AppUsageSummary(
                 packageName = app.packageName,
                 label = app.label,
@@ -183,7 +184,8 @@ class UsageRepository(private val context: Context) {
             importLegacyAggregated(usm, trackingStarted, events.minOfOrNull { it.timestampMs } ?: now, now)
         }
 
-        if (inserted > 0 || cursor == null) {
+        val hasSessions = sessionDao.lifetimeTotals().isNotEmpty()
+        if (inserted > 0 || cursor == null || !hasSessions) {
             rebuildDerived(now)
         }
 

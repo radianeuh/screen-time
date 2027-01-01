@@ -37,7 +37,7 @@ data class UsageEventEntity(
     indices = [
         Index(value = ["packageName", "startMs"]),
         Index(value = ["startMs"]),
-        Index(value = ["packageName", "startMs", "endMs"], unique = true)
+        Index(value = ["packageName", "dateLocal", "isEstimated"], unique = true)
     ]
 )
 data class SessionEntity(
