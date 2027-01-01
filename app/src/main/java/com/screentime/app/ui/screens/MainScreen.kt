@@ -170,13 +170,14 @@ private fun StatusCard(
                 fontWeight = FontWeight.SemiBold
             )
             Text(
-                text = "Total time (all apps combined): " + FormatUtils.formatDuration(uiState.summaries.sumOf { it.totalMs }),
+                text = "Total time:" + FormatUtils.formatDuration(uiState.summaries.sumOf { it.totalMs }),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Tracking started: " + (uiState.trackingStartedMs?.let { FormatUtils.formatDateTime(it) } ?: "Not started yet"),
+                text = "Tracking started: " + (uiState.trackingStartedMs?.let { FormatUtils.formatDateTime(it) }
+                    ?: "Not started yet"),
                 style = MaterialTheme.typography.bodyMedium
             )
             Text(
@@ -332,7 +333,11 @@ private object IconCache {
 
 @Composable
 fun AppIcon(iconPath: String?, label: String, modifier: Modifier = Modifier.size(44.dp)) {
-    val bitmap by produceState<ImageBitmap?>(initialValue = iconPath?.let { if (IconCache.has(it)) IconCache.getCached(it) else null }, key1 = iconPath) {
+    val bitmap by produceState<ImageBitmap?>(initialValue = iconPath?.let {
+        if (IconCache.has(it)) IconCache.getCached(
+            it
+        ) else null
+    }, key1 = iconPath) {
         if (iconPath == null) {
             value = null
         } else {
@@ -342,7 +347,8 @@ fun AppIcon(iconPath: String?, label: String, modifier: Modifier = Modifier.size
             } else {
                 val decoded = withContext(Dispatchers.IO) {
                     runCatching {
-                        val opts = BitmapFactory.Options().apply { inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
+                        val opts = BitmapFactory.Options()
+                            .apply { inPreferredConfig = android.graphics.Bitmap.Config.ARGB_8888 }
                         BitmapFactory.decodeFile(iconPath, opts)?.asImageBitmap()
                     }.getOrNull()
                 }

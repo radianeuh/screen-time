@@ -76,18 +76,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun loadDetail(packageName: String) {
+        val current = _detailState.value
+        val summaryFromList = _uiState.value.summaries.find { it.packageName == packageName }
+        _detailState.value = DetailUiState(
+            packageName = packageName,
+            label = summaryFromList?.label ?: if (current.packageName == packageName) current.label else packageName,
+            iconPath = summaryFromList?.iconPath ?: if (current.packageName == packageName) current.iconPath else null,
+            isInstalled = summaryFromList?.isInstalled
+                ?: if (current.packageName == packageName) current.isInstalled else true,
+            totalMs = summaryFromList?.totalMs ?: if (current.packageName == packageName) current.totalMs else 0L,
+            dailyRows = if (current.packageName == packageName) current.dailyRows else emptyList(),
+            isLoading = true
+        )
         viewModelScope.launch {
-            val current = _detailState.value
-            val summaryFromList = _uiState.value.summaries.find { it.packageName == packageName }
-            _detailState.value = DetailUiState(
-                packageName = packageName,
-                label = summaryFromList?.label ?: if (current.packageName == packageName) current.label else packageName,
-                iconPath = summaryFromList?.iconPath ?: if (current.packageName == packageName) current.iconPath else null,
-                isInstalled = summaryFromList?.isInstalled ?: if (current.packageName == packageName) current.isInstalled else true,
-                totalMs = summaryFromList?.totalMs ?: if (current.packageName == packageName) current.totalMs else 0L,
-                dailyRows = if (current.packageName == packageName) current.dailyRows else emptyList(),
-                isLoading = true
-            )
             val total = withContext(Dispatchers.IO) { repo.getPackageTotal(packageName) }
             val daily = withContext(Dispatchers.IO) { repo.getDailyTotals(packageName) }
             val summaries = withContext(Dispatchers.IO) { repo.getSummaries() }

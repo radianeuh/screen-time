@@ -2,6 +2,8 @@ package com.screentime.app.ui.navigation
 
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,10 +65,22 @@ fun AppNav(
     NavHost(
         navController = navController,
         startDestination = Routes.MAIN,
-        enterTransition = { fadeIn(animationSpec = tween(150)) },
-        exitTransition = { fadeOut(animationSpec = tween(150)) },
-        popEnterTransition = { fadeIn(animationSpec = tween(150)) },
-        popExitTransition = { fadeOut(animationSpec = tween(150)) }
+        enterTransition = {
+            slideInHorizontally(animationSpec = tween(220)) { it / 6 } + fadeIn(
+                animationSpec = tween(
+                    180
+                )
+            )
+        },
+        exitTransition = { fadeOut(animationSpec = tween(120)) },
+        popEnterTransition = { fadeIn(animationSpec = tween(180)) },
+        popExitTransition = {
+            slideOutHorizontally(animationSpec = tween(220)) { it / 6 } + fadeOut(
+                animationSpec = tween(
+                    180
+                )
+            )
+        }
     ) {
         composable(Routes.MAIN) {
             MainScreen(
@@ -76,7 +90,10 @@ fun AppNav(
                 isIgnoringBatteryOptimizations = isIgnoringBatteryOptimizations,
                 onRefresh = { viewModel.refresh(requestedByUser = true) },
                 onOpenPermissions = { navController.navigate(Routes.PERMISSIONS) { launchSingleTop = true } },
-                onOpenApp = { packageName -> navController.navigate(Routes.detail(packageName)) },
+                onOpenApp = { packageName ->
+                    viewModel.loadDetail(packageName)
+                    navController.navigate(Routes.detail(packageName))
+                },
                 onExport = onExport,
                 onImport = onImport
             )
@@ -101,7 +118,9 @@ fun AppNav(
             val packageName = URLDecoder.decode(encoded, Charsets.UTF_8.name())
             val detailState by viewModel.detailState.collectAsStateWithLifecycle()
             LaunchedEffect(packageName) {
-                viewModel.loadDetail(packageName)
+                if (detailState.packageName != packageName) {
+                    viewModel.loadDetail(packageName)
+                }
             }
             DetailScreen(
                 state = detailState,

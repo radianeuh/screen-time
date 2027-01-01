@@ -63,7 +63,8 @@ class MainActivity : ComponentActivity() {
                 ) { uri ->
                     if (uri != null) {
                         viewModel.exportBackup(uri) { result ->
-                            val msg = if (result.isSuccess) "Backup exported" else "Export failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
+                            val msg =
+                                if (result.isSuccess) "Backup exported" else "Export failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         }
                     }
@@ -74,7 +75,8 @@ class MainActivity : ComponentActivity() {
                 ) { uri ->
                     if (uri != null) {
                         viewModel.importBackup(uri) { result ->
-                            val msg = if (result.isSuccess) "Backup imported" else "Import failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
+                            val msg =
+                                if (result.isSuccess) "Backup imported" else "Import failed: ${result.exceptionOrNull()?.message ?: "unknown error"}"
                             Toast.makeText(context, msg, Toast.LENGTH_LONG).show()
                         }
                     }
@@ -131,7 +133,16 @@ class MainActivity : ComponentActivity() {
                         startActivity(intent)
                     },
                     onExport = { exportLauncher.launch("screen-time-backup.db") },
-                    onImport = { importLauncher.launch(arrayOf("application/octet-stream", "application/x-sqlite3", "application/json", "*/*")) }
+                    onImport = {
+                        importLauncher.launch(
+                            arrayOf(
+                                "application/octet-stream",
+                                "application/x-sqlite3",
+                                "application/json",
+                                "*/*"
+                            )
+                        )
+                    }
                 )
             }
         }

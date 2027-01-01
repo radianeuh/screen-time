@@ -135,7 +135,9 @@ class UsageRepository(private val context: Context) {
         val zone = ZoneId.systemDefault()
         val legacyRows = legacyDao.getForPackage(packageName).mapNotNull { row ->
             val d = runCatching { LocalDate.parse(row.dateLocal) }.getOrNull() ?: return@mapNotNull null
-            val include = if (earliestEvent == null) true else d.isBefore(Instant.ofEpochMilli(earliestEvent).atZone(zone).toLocalDate())
+            val include = if (earliestEvent == null) true else d.isBefore(
+                Instant.ofEpochMilli(earliestEvent).atZone(zone).toLocalDate()
+            )
             if (!include) return@mapNotNull null
             DailyDisplayRow(row.dateLocal, row.totalMs, true)
         }
@@ -153,14 +155,21 @@ class UsageRepository(private val context: Context) {
             return@withContext SyncResult(false, "Usage access not granted", 0)
         }
         val now = System.currentTimeMillis()
-        val state = syncStateDao.get() ?: SyncStateEntity(id = 1, trackingStartedMs = now, lastSyncMs = null, lastEventCursorMs = null, lastImportedAggregatedUntilMs = null)
+        val state = syncStateDao.get() ?: SyncStateEntity(
+            id = 1,
+            trackingStartedMs = now,
+            lastSyncMs = null,
+            lastEventCursorMs = null,
+            lastImportedAggregatedUntilMs = null
+        )
         val trackingStarted = state.trackingStartedMs ?: now
 
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val cursor = state.lastEventCursorMs
         val overlapMs = 6L * 60L * 60L * 1000L
         val initialLookbackMs = 10L * 24L * 60L * 60L * 1000L
-        val begin = if (cursor == null) (now - initialLookbackMs).coerceAtLeast(0L) else (cursor - overlapMs).coerceAtLeast(0L)
+        val begin =
+            if (cursor == null) (now - initialLookbackMs).coerceAtLeast(0L) else (cursor - overlapMs).coerceAtLeast(0L)
         val end = now
 
         val events = queryEvents(usm, begin, end)
@@ -180,7 +189,8 @@ class UsageRepository(private val context: Context) {
             trackingStartedMs = trackingStarted,
             lastSyncMs = now,
             lastEventCursorMs = maxOf(cursor ?: 0L, maxEventTs ?: 0L),
-            lastImportedAggregatedUntilMs = state.lastImportedAggregatedUntilMs ?: (events.minOfOrNull { it.timestampMs } ?: now)
+            lastImportedAggregatedUntilMs = state.lastImportedAggregatedUntilMs
+                ?: (events.minOfOrNull { it.timestampMs } ?: now)
         )
         syncStateDao.upsert(newState)
 
@@ -216,12 +226,12 @@ class UsageRepository(private val context: Context) {
 
     private fun isRelevantEvent(type: Int): Boolean {
         return type == UsageEvents.Event.MOVE_TO_FOREGROUND ||
-            type == UsageEvents.Event.MOVE_TO_BACKGROUND ||
-            type == UsageEvents.Event.ACTIVITY_RESUMED ||
-            type == UsageEvents.Event.ACTIVITY_PAUSED ||
-            type == UsageEvents.Event.ACTIVITY_STOPPED ||
-            type == UsageEvents.Event.SCREEN_NON_INTERACTIVE ||
-            type == UsageEvents.Event.DEVICE_SHUTDOWN
+                type == UsageEvents.Event.MOVE_TO_BACKGROUND ||
+                type == UsageEvents.Event.ACTIVITY_RESUMED ||
+                type == UsageEvents.Event.ACTIVITY_PAUSED ||
+                type == UsageEvents.Event.ACTIVITY_STOPPED ||
+                type == UsageEvents.Event.SCREEN_NON_INTERACTIVE ||
+                type == UsageEvents.Event.DEVICE_SHUTDOWN
     }
 
     private suspend fun insertEvents(events: List<RawEvent>): Int {
@@ -245,7 +255,9 @@ class UsageRepository(private val context: Context) {
         for ((pkg, pkgEvents) in byPackage) {
             val existing = appDao.get(pkg)
             val lastSeen = maxOf(existing?.lastSeenMs ?: 0L, pkgEvents.maxOfOrNull { it.timestampMs } ?: 0L)
-            val firstSeen = minOf(existing?.firstSeenMs ?: Long.MAX_VALUE, pkgEvents.minOfOrNull { it.timestampMs } ?: Long.MAX_VALUE)
+            val firstSeen = minOf(
+                existing?.firstSeenMs ?: Long.MAX_VALUE,
+                pkgEvents.minOfOrNull { it.timestampMs } ?: Long.MAX_VALUE)
                 .let { if (it == Long.MAX_VALUE) lastSeen else it }
             val label = existing?.label?.takeIf { it.isNotBlank() && it != pkg } ?: resolveLabel(pkg)
             val iconPath = existing?.iconPath ?: cacheIcon(pkg)
@@ -272,7 +284,14 @@ class UsageRepository(private val context: Context) {
             if (existing.isInstalled != installed) {
                 val label = if (!installed) existing.label else resolveLabel(pkg)
                 val icon = existing.iconPath ?: cacheIcon(pkg)
-                appDao.upsert(existing.copy(isInstalled = installed, label = label, iconPath = icon, isUninstalledLegacy = existing.isUninstalledLegacy || !installed))
+                appDao.upsert(
+                    existing.copy(
+                        isInstalled = installed,
+                        label = label,
+                        iconPath = icon,
+                        isUninstalledLegacy = existing.isUninstalledLegacy || !installed
+                    )
+                )
             } else if (existing.iconPath == null && installed) {
                 val icon = cacheIcon(pkg)
                 if (icon != null) appDao.upsert(existing.copy(iconPath = icon))
@@ -474,7 +493,10 @@ class UsageRepository(private val context: Context) {
         var importedEvents = 0
         try {
             if (tableExists(sqlite, "apps")) {
-                sqlite.rawQuery("SELECT packageName,label,iconPath,firstSeenMs,lastSeenMs,isInstalled,isUninstalledLegacy FROM apps", null).use { c ->
+                sqlite.rawQuery(
+                    "SELECT packageName,label,iconPath,firstSeenMs,lastSeenMs,isInstalled,isUninstalledLegacy FROM apps",
+                    null
+                ).use { c ->
                     while (c.moveToNext()) {
                         val pkg = c.getString(0) ?: continue
                         val existing = appDao.get(pkg)
@@ -493,7 +515,8 @@ class UsageRepository(private val context: Context) {
                             appDao.upsert(
                                 existing.copy(
                                     label = if (existing.label != existing.packageName) existing.label else incoming.label,
-                                    firstSeenMs = minOf(existing.firstSeenMs, incoming.firstSeenMs).takeIf { it > 0 } ?: existing.firstSeenMs,
+                                    firstSeenMs = minOf(existing.firstSeenMs, incoming.firstSeenMs).takeIf { it > 0 }
+                                        ?: existing.firstSeenMs,
                                     lastSeenMs = maxOf(existing.lastSeenMs, incoming.lastSeenMs),
                                     isUninstalledLegacy = existing.isUninstalledLegacy || incoming.isUninstalledLegacy,
                                     iconPath = existing.iconPath ?: incoming.iconPath
@@ -506,47 +529,49 @@ class UsageRepository(private val context: Context) {
 
             if (tableExists(sqlite, "usage_events")) {
                 val batch = mutableListOf<UsageEventEntity>()
-                sqlite.rawQuery("SELECT packageName,className,eventType,timestampMs,dedupeKey FROM usage_events", null).use { c ->
-                    while (c.moveToNext()) {
-                        val pkg = c.getString(0) ?: continue
-                        val type = c.getInt(2)
-                        val ts = c.getLong(3)
-                        if (ts <= 0L) continue
-                        val className = c.getStringOrNullSafe(1)
-                        val dedupe = c.getString(4) ?: "$pkg|$type|$ts|${className.orEmpty()}"
-                        batch.add(
-                            UsageEventEntity(
-                                packageName = pkg,
-                                className = className,
-                                eventType = type,
-                                timestampMs = ts,
-                                dedupeKey = dedupe
+                sqlite.rawQuery("SELECT packageName,className,eventType,timestampMs,dedupeKey FROM usage_events", null)
+                    .use { c ->
+                        while (c.moveToNext()) {
+                            val pkg = c.getString(0) ?: continue
+                            val type = c.getInt(2)
+                            val ts = c.getLong(3)
+                            if (ts <= 0L) continue
+                            val className = c.getStringOrNullSafe(1)
+                            val dedupe = c.getString(4) ?: "$pkg|$type|$ts|${className.orEmpty()}"
+                            batch.add(
+                                UsageEventEntity(
+                                    packageName = pkg,
+                                    className = className,
+                                    eventType = type,
+                                    timestampMs = ts,
+                                    dedupeKey = dedupe
+                                )
                             )
-                        )
-                        importedEvents++
-                        if (batch.size >= 1000) {
-                            eventDao.insertAll(batch.toList())
-                            batch.clear()
+                            importedEvents++
+                            if (batch.size >= 1000) {
+                                eventDao.insertAll(batch.toList())
+                                batch.clear()
+                            }
                         }
                     }
-                }
                 if (batch.isNotEmpty()) eventDao.insertAll(batch)
             }
 
             if (tableExists(sqlite, "legacy_daily_usage")) {
                 val legacyRows = mutableListOf<LegacyDailyUsageEntity>()
-                sqlite.rawQuery("SELECT packageName,dateLocal,totalMs,importedAtMs FROM legacy_daily_usage", null).use { c ->
-                    while (c.moveToNext()) {
-                        legacyRows.add(
-                            LegacyDailyUsageEntity(
-                                packageName = c.getString(0) ?: continue,
-                                dateLocal = c.getString(1) ?: continue,
-                                totalMs = c.getLong(2),
-                                importedAtMs = c.getLong(3)
+                sqlite.rawQuery("SELECT packageName,dateLocal,totalMs,importedAtMs FROM legacy_daily_usage", null)
+                    .use { c ->
+                        while (c.moveToNext()) {
+                            legacyRows.add(
+                                LegacyDailyUsageEntity(
+                                    packageName = c.getString(0) ?: continue,
+                                    dateLocal = c.getString(1) ?: continue,
+                                    totalMs = c.getLong(2),
+                                    importedAtMs = c.getLong(3)
+                                )
                             )
-                        )
+                        }
                     }
-                }
                 if (legacyRows.isNotEmpty()) legacyDao.insertAll(legacyRows)
             }
 
@@ -554,7 +579,13 @@ class UsageRepository(private val context: Context) {
                 sqlite.rawQuery("SELECT trackingStartedMs FROM sync_state WHERE id = 1", null).use { c ->
                     if (c.moveToFirst()) {
                         val importedTracking = if (c.isNull(0)) null else c.getLong(0)
-                        val state = syncStateDao.get() ?: SyncStateEntity(id = 1, trackingStartedMs = null, lastSyncMs = null, lastEventCursorMs = null, lastImportedAggregatedUntilMs = null)
+                        val state = syncStateDao.get() ?: SyncStateEntity(
+                            id = 1,
+                            trackingStartedMs = null,
+                            lastSyncMs = null,
+                            lastEventCursorMs = null,
+                            lastImportedAggregatedUntilMs = null
+                        )
                         val mergedTracking = listOfNotNull(state.trackingStartedMs, importedTracking).minOrNull()
                         syncStateDao.upsert(state.copy(trackingStartedMs = mergedTracking ?: state.trackingStartedMs))
                     }
@@ -591,7 +622,8 @@ class UsageRepository(private val context: Context) {
                 appDao.upsert(
                     existing.copy(
                         label = if (existing.label != existing.packageName) existing.label else incoming.label,
-                        firstSeenMs = minOf(existing.firstSeenMs, incoming.firstSeenMs).takeIf { it > 0 } ?: existing.firstSeenMs,
+                        firstSeenMs = minOf(existing.firstSeenMs, incoming.firstSeenMs).takeIf { it > 0 }
+                            ?: existing.firstSeenMs,
                         lastSeenMs = maxOf(existing.lastSeenMs, incoming.lastSeenMs),
                         isUninstalledLegacy = existing.isUninstalledLegacy || incoming.isUninstalledLegacy,
                         iconPath = existing.iconPath ?: incoming.iconPath
@@ -642,7 +674,13 @@ class UsageRepository(private val context: Context) {
         }
         if (legacyRows.isNotEmpty()) legacyDao.insertAll(legacyRows)
 
-        val state = syncStateDao.get() ?: SyncStateEntity(id = 1, trackingStartedMs = null, lastSyncMs = null, lastEventCursorMs = null, lastImportedAggregatedUntilMs = null)
+        val state = syncStateDao.get() ?: SyncStateEntity(
+            id = 1,
+            trackingStartedMs = null,
+            lastSyncMs = null,
+            lastEventCursorMs = null,
+            lastImportedAggregatedUntilMs = null
+        )
         val importedTracking = if (root.isNull("trackingStartedMs")) null else root.optLong("trackingStartedMs")
         val mergedTracking = listOfNotNull(state.trackingStartedMs, importedTracking).minOrNull()
         syncStateDao.upsert(state.copy(trackingStartedMs = mergedTracking ?: state.trackingStartedMs))

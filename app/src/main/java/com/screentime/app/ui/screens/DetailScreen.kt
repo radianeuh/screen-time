@@ -66,7 +66,11 @@ fun DetailScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AppIcon(iconPath = state.iconPath, label = state.label.ifBlank { state.packageName }, modifier = Modifier.width(56.dp).height(56.dp))
+                        AppIcon(
+                            iconPath = state.iconPath,
+                            label = state.label.ifBlank { state.packageName },
+                            modifier = Modifier.width(56.dp).height(56.dp)
+                        )
                         Spacer(modifier = Modifier.width(16.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(

@@ -63,17 +63,11 @@ fun PermissionsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item {
-                Text(
-                    text = "This app keeps a lifetime record of your screen time. It needs a few permissions to work reliably.",
-                    style = MaterialTheme.typography.bodyLarge
-                )
-            }
 
             item {
                 PermissionCard(
                     title = "Usage Access",
-                    description = "Required. Lets the app read which apps were used and when. Without this, no usage can be recorded.",
+                    description = "Required. Lets the app read which apps were used and when.",
                     granted = hasUsageAccess,
                     buttonLabel = if (hasUsageAccess) "Open settings" else "Grant Usage Access",
                     onClick = onOpenUsageAccess
@@ -83,7 +77,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Notifications",
-                    description = "Used for a quiet, low-priority persistent notification so Android lets the tracker run continuously.",
+                    description = "Persitent notification so Android do not kill the app.",
                     granted = hasNotificationPermission,
                     buttonLabel = if (hasNotificationPermission) "Notification allowed" else "Allow notifications",
                     onClick = {
@@ -95,7 +89,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Battery optimization exemption",
-                    description = "Recommended. Prevents Android from stopping background sync. The app still uses WorkManager as a backup.",
+                    description = "Prevents Android from stopping background sync.",
                     granted = isIgnoringBatteryOptimizations,
                     buttonLabel = if (isIgnoringBatteryOptimizations) "Exemption granted" else "Allow background use",
                     onClick = onOpenBatterySettings
@@ -103,23 +97,7 @@ fun PermissionsScreen(
             }
 
             item {
-                ManufacturerCard(onOpenAppSettings = onOpenAppSettings)
-            }
-
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("Privacy", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            "No network permission. No analytics. No accounts. All data stays on this phone and is only exported if you choose to export a backup.",
-                            style = MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                }
+                ManufacturerCard()
             }
         }
     }
@@ -177,48 +155,26 @@ private fun PermissionCard(
 }
 
 @Composable
-private fun ManufacturerCard(onOpenAppSettings: () -> Unit) {
+private fun ManufacturerCard() {
     val manufacturer = Build.MANUFACTURER.orEmpty()
     val model = Build.MODEL.orEmpty()
-    val hint = manufacturerHint(manufacturer)
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text("Device-specific note", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Note", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = "Detected device: $manufacturer $model (Android ${Build.VERSION.RELEASE}, SDK ${Build.VERSION.SDK_INT})",
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Text(text = hint, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                text = "You may have a shit OS that kill the app or do some bs go look a guide online or buy a real phone that is not a scam by ah nvm i forgot who maybe u know",
+                style = MaterialTheme.typography.bodyMedium
+            )
             Spacer(modifier = Modifier.height(10.dp))
-            OutlinedButton(onClick = onOpenAppSettings) { Text("Open app settings") }
         }
-    }
-}
-
-private fun manufacturerHint(manufacturer: String): String {
-    val m = manufacturer.lowercase()
-    return when {
-        m.contains("nothing") ->
-            "On Nothing OS, also check: Settings > Apps > Screen Time > Battery > Allow background usage (or Unrestricted). " +
-                "If background activity is still limited, open Settings > Battery > Background usage limits and make sure Screen Time is not restricted. " +
-                "After a Force stop, Android will not restart the app until you open it again."
-        m.contains("samsung") ->
-            "On Samsung devices, check Settings > Apps > Screen Time > Battery and set it to Unrestricted. " +
-                "Also check Settings > Battery > Background usage limits and remove the app from Sleeping apps/Deep sleeping apps."
-        m.contains("xiaomi") || m.contains("redmi") || m.contains("poco") ->
-            "On Xiaomi/MIUI devices, enable Autostart for Screen Time and set Battery saver to No restrictions. " +
-                "Also lock the app in Recents if available."
-        m.contains("huawei") || m.contains("honor") ->
-            "On Huawei/Honor devices, enable Launch manually / Auto-launch and set battery management to allow background activity."
-        m.contains("oneplus") || m.contains("oppo") || m.contains("realme") ->
-            "On OnePlus/Oppo/Realme devices, set Battery optimization to Don't optimize and allow background activity / auto-launch for Screen Time."
-        else ->
-            "If your device has a vendor battery manager, allow Screen Time to run in the background and disable any per-app battery restriction. " +
-                "After a Force stop, Android will not restart the app until you open it again."
     }
 }

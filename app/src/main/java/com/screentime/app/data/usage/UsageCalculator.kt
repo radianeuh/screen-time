@@ -87,11 +87,13 @@ object UsageCalculator {
                         }
                     }
                 }
+
                 in END_TYPES -> {
                     if (open.containsKey(pkg)) {
                         closePackage(pkg, ts, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
                     }
                 }
+
                 in GLOBAL_END_TYPES -> {
                     closeAll(ts, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
                 }
