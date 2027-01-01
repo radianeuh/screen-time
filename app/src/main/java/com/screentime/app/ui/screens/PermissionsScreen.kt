@@ -67,7 +67,7 @@ fun PermissionsScreen(
             item {
                 PermissionCard(
                     title = "Usage Access",
-                    description = "Required. Lets the app read which apps were used and when.",
+                    description = "Lets the app read which apps were used and when.",
                     granted = hasUsageAccess,
                     buttonLabel = if (hasUsageAccess) "Open settings" else "Grant Usage Access",
                     onClick = onOpenUsageAccess
@@ -144,10 +144,8 @@ private fun PermissionCard(
                 style = MaterialTheme.typography.labelLarge,
                 color = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onErrorContainer
             )
-            Spacer(modifier = Modifier.height(10.dp))
-            if (granted) {
-                OutlinedButton(onClick = onClick) { Text(buttonLabel) }
-            } else {
+            if (!granted) {
+                Spacer(modifier = Modifier.height(10.dp))
                 Button(onClick = onClick) { Text(buttonLabel) }
             }
         }
