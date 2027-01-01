@@ -44,10 +44,12 @@ object UsageCalculator {
             .filter { it.timestampMs > 0L }
             .sortedWith(compareBy<UsageEventEntity> { it.timestampMs }.thenBy { it.id })
         val open = mutableMapOf<String, Long>()
+        val lastPause = mutableMapOf<String, Long>()
         val result = mutableListOf<UsageSession>()
 
         fun closePackage(pkg: String, endMs: Long, estimated: Boolean, maxMs: Long) {
             val start = open.remove(pkg) ?: return
+            lastPause.remove(pkg)
             val rawEnd = if (endMs >= start) endMs else start
             val cappedEnd = minOf(rawEnd, start + maxMs)
             val duration = (cappedEnd - start).coerceAtLeast(0L)
@@ -71,23 +73,7 @@ object UsageCalculator {
             }
         }
 
-        fun pauseFollowedByStop(packageName: String, index: Int): Boolean {
-            val pauseTs = sorted[index].timestampMs
-            val limitTs = pauseTs + 30L * 1000L
-            for (j in (index + 1) until sorted.size) {
-                val next = sorted[j]
-                if (next.timestampMs > limitTs) return false
-                if (next.packageName != packageName) continue
-                when (next.eventType) {
-                    ACTIVITY_STOPPED, MOVE_TO_BACKGROUND -> return true
-                    in START_TYPES -> return false
-                }
-            }
-            return false
-        }
-
-        for (i in sorted.indices) {
-            val event = sorted[i]
+        for (event in sorted) {
             val pkg = event.packageName
             val ts = event.timestampMs
             when (event.eventType) {
@@ -102,15 +88,17 @@ object UsageCalculator {
                             open[pkg] = ts
                         }
                     }
+                    lastPause.remove(pkg)
+                }
+                ACTIVITY_PAUSED -> {
+                    if (open.containsKey(pkg)) {
+                        lastPause[pkg] = ts
+                    }
                 }
                 MOVE_TO_BACKGROUND, ACTIVITY_STOPPED -> {
                     if (open.containsKey(pkg)) {
-                        closePackage(pkg, ts, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
-                    }
-                }
-                ACTIVITY_PAUSED -> {
-                    if (open.containsKey(pkg) && pauseFollowedByStop(pkg, i)) {
-                        closePackage(pkg, ts, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
+                        val endTs = lastPause[pkg] ?: ts
+                        closePackage(pkg, endTs, estimated = false, maxMs = MAX_EXPLICIT_SESSION_MS)
                     }
                 }
                 in GLOBAL_END_TYPES -> {
